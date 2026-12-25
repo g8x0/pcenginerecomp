@@ -2251,6 +2251,8 @@ int main(int argc, char** argv) {
         const auto menu_toggle=[&] {
             if(menu.items.empty())throw pce::Fault("the in-game menu requires a menu hotkey in the input profile");
             if(menu.open){menu_close();return;}
+            // F11 may have changed fullscreen since the menu was last open.
+            for(auto& item:menu.items)if(item.id=="host.fullscreen")item.value=host.display_settings().fullscreen ? 1:0;
             menu_capture();menu.show();host.set_menu_mode(true);++menu_opens;
             menu_drawn={};menu_draw();
         };
