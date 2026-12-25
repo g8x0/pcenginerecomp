@@ -1,6 +1,5 @@
 // Authored program/gap geometry and synthetic DD response tests. No retail data.
 #include "pce/sector.hpp"
-#include <chrono>
 #include <thread>
 #include <algorithm>
 #include <chrono>
