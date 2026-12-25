@@ -128,11 +128,11 @@ struct DesktopHost::Impl {
     std::array<std::uint32_t,5> blocked_buttons{};  // Held through a load: masked until released.
     int hotkey_slot=-1;
     DesktopExtent windowed_extent{256,240};
+    unsigned pixel_scale=1;  // Of the uploaded image (#176)
 #if SDL_VERSION_ATLEAST(3,4,0)
     SDL_GPUDevice* gpu=nullptr;
     SDL_GPUShader* shader=nullptr;
     SDL_GPURenderState* shader_state=nullptr;
-    unsigned pixel_scale=1;  // Of the uploaded image (#176)
 #endif
     void pulse(std::array<unsigned,12>& pending,std::uint16_t mask) {
         // An event can arrive just before a frame completes. Two boundaries
