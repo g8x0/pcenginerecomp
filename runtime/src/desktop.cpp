@@ -22,7 +22,6 @@
 namespace pce {
 namespace {
 constexpr std::uint64_t SECOND_NS=1000000000;
-constexpr unsigned MAX_CAPTURE_PIXELS=4194304;
 constexpr unsigned MAX_DISPLAY_PIXELS=16*1024*1024;
 void checked(bool good,const char* operation) {
     if(!good) throw Fault(std::string(operation)+": "+SDL_GetError());
@@ -811,11 +810,15 @@ const DesktopHotkeys& DesktopHost::hotkeys() const {return impl_->input.hotkeys;
 void DesktopHost::save_screenshot(const std::string& new_path) {
     const auto path=std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(new_path.c_str())));
     if(std::filesystem::exists(path))throw Fault("screenshot output exists");
-    auto frame=readback();
+    auto frame=readback(MAX_DISPLAY_PIXELS);
     auto* surface=SDL_CreateSurfaceFrom(static_cast<int>(frame.width),static_cast<int>(frame.height),
         SDL_PIXELFORMAT_RGB24,frame.rgb.data(),static_cast<int>(frame.width*3));
     checked(surface!=nullptr,"wrap screenshot pixels");
+#if SDL_VERSION_ATLEAST(3,4,0)
     const bool saved=SDL_SavePNG(surface,new_path.c_str());
+#else
+    const bool saved=SDL_SetError("PNG screenshots require SDL 3.4");
+#endif
     SDL_DestroySurface(surface);
     checked(saved,"write screenshot PNG");
 }
@@ -1102,12 +1105,12 @@ void DesktopHost::pace(std::uint64_t ticks,const std::function<void()>& display_
         SDL_DelayNS(std::min(deadline-now,p.paused ? deadline-now:p.present_clock.until_due(now)));
     }
 }
-VideoFrame DesktopHost::readback() {
+VideoFrame DesktopHost::readback(unsigned max_pixels) {
     auto& p=*impl_;
     int width=0,height=0;
     checked(SDL_GetRenderOutputSize(p.renderer,&width,&height),"query desktop output size");
-    if(width<=0 || height<=0 || static_cast<std::uint64_t>(width)*height>MAX_CAPTURE_PIXELS)
-        throw Fault("desktop capture exceeds four-million-pixel limit");
+    if(width<=0 || height<=0 || static_cast<std::uint64_t>(width)*height>max_pixels)
+        throw Fault("desktop capture exceeds its pixel limit");
     // A hidden GPU swapchain can retain its old backbuffer extent after
     // resize. Compose into a target that matches the current drawable.
     using Texture=std::unique_ptr<SDL_Texture,decltype(&SDL_DestroyTexture)>;
@@ -1134,7 +1137,7 @@ VideoFrame DesktopHost::readback() {
     else checked(SDL_RenderPresent(p.renderer),"present captured desktop frame");
     Surface rgb(SDL_ConvertSurface(raw.get(),SDL_PIXELFORMAT_RGB24),SDL_DestroySurface);
     checked(rgb!=nullptr,"convert desktop capture");
-    if(rgb->w<=0 || rgb->h<=0 || static_cast<std::uint64_t>(rgb->w)*rgb->h>MAX_CAPTURE_PIXELS)
+    if(rgb->w<=0 || rgb->h<=0 || static_cast<std::uint64_t>(rgb->w)*rgb->h>max_pixels)
         throw Fault("invalid desktop readback dimensions");
     VideoFrame result{static_cast<unsigned>(rgb->w),static_cast<unsigned>(rgb->h),{}};
     result.rgb.resize(static_cast<std::size_t>(result.width)*result.height*3);
