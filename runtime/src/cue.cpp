@@ -198,21 +198,26 @@ class CueProvider final:public SectorProvider {
 
     mutable std::chrono::steady_clock::time_point checked{};
     mutable std::size_t next=0;
+    mutable bool refused=false;  // A component changed: every later call fails.
 
-    static void unchanged(const Source& source) {
-        if(resolved(source.declared)!=source.path || !(stamp(source.path)==source.initial))
+    void unchanged(const Source& source) const {
+        if(!refused) {
+            refused=true;  // Stays set when the file is gone and resolved() throws.
+            refused=resolved(source.declared)!=source.path || !(stamp(source.path)==source.initial);
+        }
+        if(refused)
             throw Fault("CUE component changed after identity verification");
     }
     // The sheet is checked on every call and the file being read around every
     // read (frame()). The others take turns, one per 10 ms: with one file per
     // track, opening all of them several times per sector took longer than the
-    // sector plays, so CD music slowed the whole game down. A changed file
-    // keeps its turn, so every later call is refused too.
+    // sector plays, so CD music slowed the whole game down. Once any check
+    // finds a changed file, every later call is refused too.
     void unchanged(bool all=false) const {
         if(resolved(declared)!=path || !(stamp(path)==initial))throw Fault("CUE source changed after identity verification");
         if(all) {for(const auto& source:files)unchanged(source);return;}
         const auto now=std::chrono::steady_clock::now();
-        if(now-checked<std::chrono::milliseconds(10))return;
+        if(!refused && now-checked<std::chrono::milliseconds(10))return;
         unchanged(files[next]);
         next=(next+1)%files.size();checked=now;
     }
